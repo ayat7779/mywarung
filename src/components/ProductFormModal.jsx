@@ -1,6 +1,18 @@
-import React, { useState, useEffect } from 'react';
-import { X, PackagePlus, Save, AlertCircle, Image as ImageIcon } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import {
+  X,
+  PackagePlus,
+  Save,
+  AlertCircle,
+  Image as ImageIcon,
+  Upload,
+  Camera,
+  Trash2,
+  Loader2,
+  CheckCircle2
+} from 'lucide-react';
 import { formatRupiah } from '../utils/formatters';
+import { compressImageFile } from '../utils/imageUpload';
 import ProductImage from './ProductImage';
 
 const CATEGORIES = ['Makanan', 'Minuman', 'Sembako', 'Perlengkapan', 'Rokok', 'Lainnya'];
@@ -17,6 +29,10 @@ export default function ProductFormModal({ isOpen, onClose, onSave, productToEdi
   });
 
   const [error, setError] = useState('');
+  const [isProcessingImage, setIsProcessingImage] = useState(false);
+  const [isDraggingImage, setIsDraggingImage] = useState(false);
+  const fileInputRef = useRef(null);
+  const cameraInputRef = useRef(null);
 
   useEffect(() => {
     if (productToEdit) {
@@ -41,9 +57,40 @@ export default function ProductFormModal({ isOpen, onClose, onSave, productToEdi
       });
     }
     setError('');
+    setIsProcessingImage(false);
+    setIsDraggingImage(false);
   }, [productToEdit, isOpen]);
 
   if (!isOpen) return null;
+
+  const isUploadedDataUrl = formData.image_url.startsWith('data:image/');
+
+  const processSelectedImage = async (file) => {
+    if (!file) return;
+    setError('');
+    setIsProcessingImage(true);
+    try {
+      const compressedDataUrl = await compressImageFile(file);
+      setFormData((prev) => ({ ...prev, image_url: compressedDataUrl }));
+    } catch (err) {
+      setError(err.message || 'Gagal memproses gambar.');
+    } finally {
+      setIsProcessingImage(false);
+    }
+  };
+
+  const handleFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    await processSelectedImage(file);
+  };
+
+  const handleDropImage = async (e) => {
+    e.preventDefault();
+    setIsDraggingImage(false);
+    const file = e.dataTransfer.files?.[0];
+    await processSelectedImage(file);
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -120,27 +167,122 @@ export default function ProductFormModal({ isOpen, onClose, onSave, productToEdi
             </div>
           )}
 
-          {/* Gambar Barang Preview & Input */}
-          <div className="flex items-center space-x-4 bg-slate-50 p-3 rounded-2xl border border-slate-200">
-            <ProductImage
-              src={formData.image_url}
-              alt={formData.name || 'Preview'}
-              className="w-16 h-16 rounded-xl border border-slate-200"
-              iconClassName="w-8 h-8 text-slate-400"
-            />
-            <div className="flex-1 min-w-0">
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1 flex items-center space-x-1">
-                <ImageIcon className="w-3.5 h-3.5 text-slate-500" />
-                <span>URL Gambar Barang (Opsional)</span>
-              </label>
-              <input
-                type="url"
-                placeholder="https://domain.com/gambar.jpg"
-                value={formData.image_url}
-                onChange={(e) => setFormData({ ...formData, image_url: e.target.value })}
-                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500"
-              />
+          {/* Gambar Barang Preview & Upload / URL Input */}
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setIsDraggingImage(true);
+            }}
+            onDragLeave={() => setIsDraggingImage(false)}
+            onDrop={handleDropImage}
+            className={`p-3.5 rounded-2xl border transition space-y-3 ${
+              isDraggingImage
+                ? 'bg-emerald-50 border-emerald-400 border-dashed'
+                : 'bg-slate-50 border-slate-200'
+            }`}
+          >
+            <div className="flex items-start space-x-3.5">
+              <div className="relative shrink-0">
+                <ProductImage
+                  src={formData.image_url}
+                  alt={formData.name || 'Preview'}
+                  className="w-20 h-20 rounded-xl border border-slate-200 bg-white"
+                  iconClassName="w-8 h-8 text-slate-400"
+                />
+                {isProcessingImage && (
+                  <div className="absolute inset-0 rounded-xl bg-slate-900/50 flex items-center justify-center">
+                    <Loader2 className="w-5 h-5 text-white animate-spin" />
+                  </div>
+                )}
+                {formData.image_url && !isProcessingImage && (
+                  <button
+                    type="button"
+                    onClick={() => setFormData((prev) => ({ ...prev, image_url: '' }))}
+                    title="Hapus gambar"
+                    className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center shadow-md transition"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <div className="flex-1 min-w-0 space-y-2">
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center space-x-1">
+                  <ImageIcon className="w-3.5 h-3.5 text-slate-500" />
+                  <span>Gambar / Foto Barang (Opsional)</span>
+                </label>
+
+                {/* Hidden File Inputs */}
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleFileChange}
+                  className="hidden"
+                />
+                <input
+                  ref={cameraInputRef}
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={handleFileChange}
+                  className="hidden"
+                />
+
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={isProcessingImage}
+                    onClick={() => fileInputRef.current?.click()}
+                    className="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold shadow-sm transition active:scale-95"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>Upload Gambar</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isProcessingImage}
+                    onClick={() => cameraInputRef.current?.click()}
+                    className="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-900 disabled:opacity-50 text-white text-xs font-bold shadow-sm transition active:scale-95"
+                  >
+                    <Camera className="w-3.5 h-3.5" />
+                    <span>Ambil Foto</span>
+                  </button>
+                </div>
+
+                {isUploadedDataUrl ? (
+                  <div className="flex items-center justify-between bg-emerald-50 border border-emerald-200 text-emerald-800 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold">
+                    <span className="flex items-center space-x-1 truncate">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      <span className="truncate">Foto dari perangkat siap disimpan</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setFormData((prev) => ({ ...prev, image_url: '' }))}
+                      className="text-rose-600 hover:text-rose-700 font-bold ml-2 shrink-0"
+                    >
+                      Hapus
+                    </button>
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-slate-500">
+                    Pilih dari galeri/komputer, kamera, tarik file ke sini, atau tempel URL di bawah.
+                  </p>
+                )}
+              </div>
             </div>
+
+            <input
+              type="url"
+              placeholder={
+                isUploadedDataUrl
+                  ? 'Atau tempel URL gambar (https://...) untuk mengganti foto'
+                  : 'Atau tempel URL gambar: https://domain.com/gambar.jpg'
+              }
+              value={isUploadedDataUrl ? '' : formData.image_url}
+              onChange={(e) => setFormData({ ...formData, image_url: e.target.value })}
+              className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
           </div>
 
           {/* Nama Barang */}
@@ -277,10 +419,11 @@ export default function ProductFormModal({ isOpen, onClose, onSave, productToEdi
 
             <button
               type="submit"
-              className="flex items-center space-x-2 px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-lg shadow-emerald-600/25 transition active:scale-95 text-sm"
+              disabled={isProcessingImage}
+              className="flex items-center space-x-2 px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold shadow-lg shadow-emerald-600/25 transition active:scale-95 text-sm"
             >
               <Save className="w-4 h-4" />
-              <span>Simpan Barang</span>
+              <span>{isProcessingImage ? 'Memproses Gambar...' : 'Simpan Barang'}</span>
             </button>
           </div>
         </form>

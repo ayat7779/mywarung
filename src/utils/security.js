@@ -14,15 +14,16 @@ export function sanitizeText(str) {
     .trim();
 }
 
-// Validasi & Sanitasi URL Gambar (Memblokir skema berbahaya seperti javascript:, data:text/html)
+// Validasi & Sanitasi URL Gambar (Memblokir skema berbahaya seperti javascript:, data:text/html, data:image/svg+xml)
 export function sanitizeImageUrl(url) {
   if (!url || typeof url !== 'string') return '';
   const cleanUrl = url.trim();
   if (cleanUrl === '') return '';
 
-  // Hanya izinkan skema http:// dan https://
+  // Izinkan skema http://, https://, atau data URL gambar raster base64 yang aman
   const isHttp = /^https?:\/\//i.test(cleanUrl);
-  if (!isHttp) {
+  const isSafeDataImage = /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(cleanUrl);
+  if (!isHttp && !isSafeDataImage) {
     return ''; // Blokir URL berpotensi berbahaya
   }
 
